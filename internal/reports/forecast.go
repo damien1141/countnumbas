@@ -188,7 +188,7 @@ func (l *Ledger) recurringCostEstimate(start time.Time, lookback int) (int64, in
 		if key == "" {
 			continue
 		}
-		byMonth[key] += e.AmountCents
+		byMonth[key] += e.PerMonthCents()
 	}
 	var sum int64
 	var n int

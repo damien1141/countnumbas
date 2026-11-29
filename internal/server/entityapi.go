@@ -749,6 +749,21 @@ func (s *Server) handleInvoiceStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// normaliseRecur keeps the interval consistent with the flag: a non-recurring
+// expense carries no interval, and a recurring one defaults to monthly so older
+// records behave as they always did.
+func normaliseRecur(recurring bool, every string) string {
+	if !recurring {
+		return ""
+	}
+	switch every {
+	case store.RecurQuarterly, store.RecurYearly:
+		return every
+	default:
+		return store.RecurMonthly
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Time
 // ---------------------------------------------------------------------------
@@ -906,10 +921,16 @@ type expenseInput struct {
 	ClientID    string `json:"clientId"`
 	Billable    bool   `json:"billable"`
 	Recurring   bool   `json:"recurring"`
-	Deductible  bool   `json:"deductible"`
-	Method      string `json:"method"`
-	Reference   string `json:"reference"`
-	ProjectID   string `json:"projectId"`
+	RecurEvery  string `json:"recurEvery"`
+	// These record a foreign-currency entry. AmountCents stays the home-currency
+	// value; these say what the bill actually said and at what rate.
+	OriginalCurrency string  `json:"originalCurrency"`
+	OriginalCents    int64   `json:"originalCents"`
+	FXRate           float64 `json:"fxRate"`
+	Deductible       bool    `json:"deductible"`
+	Method           string  `json:"method"`
+	Reference        string  `json:"reference"`
+	ProjectID        string  `json:"projectId"`
 }
 
 func (in *expenseInput) normalize() error {
@@ -947,21 +968,25 @@ func (s *Server) handleCreateExpense(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e := store.Expense{
-		ID:          store.NewID("exp"),
-		Date:        in.Date,
-		Category:    in.Category,
-		Vendor:      in.Vendor,
-		Description: in.Description,
-		AmountCents: in.AmountCents,
-		TaxCents:    in.TaxCents,
-		ClientID:    in.ClientID,
-		Billable:    in.Billable,
-		Recurring:   in.Recurring,
-		Deductible:  in.Deductible,
-		Method:      in.Method,
-		Reference:   in.Reference,
-		ProjectID:   in.ProjectID,
-		CreatedAt:   time.Now(),
+		ID:               store.NewID("exp"),
+		Date:             in.Date,
+		Category:         in.Category,
+		Vendor:           in.Vendor,
+		Description:      in.Description,
+		AmountCents:      in.AmountCents,
+		TaxCents:         in.TaxCents,
+		ClientID:         in.ClientID,
+		Billable:         in.Billable,
+		Recurring:        in.Recurring,
+		RecurEvery:       normaliseRecur(in.Recurring, in.RecurEvery),
+		OriginalCurrency: in.OriginalCurrency,
+		OriginalCents:    in.OriginalCents,
+		FXRate:           in.FXRate,
+		Deductible:       in.Deductible,
+		Method:           in.Method,
+		Reference:        in.Reference,
+		ProjectID:        in.ProjectID,
+		CreatedAt:        time.Now(),
 	}
 	if err := s.store.Write(func(d *store.Data) error {
 		d.Expenses = append(d.Expenses, e)
@@ -998,6 +1023,10 @@ func (s *Server) handleUpdateExpense(w http.ResponseWriter, r *http.Request) {
 			d.Expenses[i].ClientID = in.ClientID
 			d.Expenses[i].Billable = in.Billable
 			d.Expenses[i].Recurring = in.Recurring
+			d.Expenses[i].RecurEvery = normaliseRecur(in.Recurring, in.RecurEvery)
+			d.Expenses[i].OriginalCurrency = in.OriginalCurrency
+			d.Expenses[i].OriginalCents = in.OriginalCents
+			d.Expenses[i].FXRate = in.FXRate
 			d.Expenses[i].Deductible = in.Deductible
 			d.Expenses[i].Method = in.Method
 			d.Expenses[i].Reference = in.Reference

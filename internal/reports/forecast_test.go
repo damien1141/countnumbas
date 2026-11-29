@@ -183,3 +183,31 @@ func TestForecastHandlesEmptyLedger(t *testing.T) {
 		t.Fatalf("build on empty ledger: %v", err)
 	}
 }
+
+func TestForecastNormalisesRecurringIntervals(t *testing.T) {
+	// Two recurring bills in the same month, one monthly and one yearly. The
+	// forecast must count the yearly one at 1/12, not at its face value.
+	d := forecastFixture()
+	d.Expenses = nil
+	// Monthly 100/mo across three months.
+	for _, dt := range []string{"2025-06-05", "2025-07-05", "2025-08-05"} {
+		d.Expenses = append(d.Expenses, store.Expense{
+			ID: "m" + dt, Date: dt, Category: "Software", AmountCents: 10_000,
+			Recurring: true, RecurEvery: store.RecurMonthly, Deductible: true,
+		})
+	}
+	// A yearly 1200 bill in the same months is 100/mo.
+	for _, dt := range []string{"2025-06-06", "2025-07-06", "2025-08-06"} {
+		d.Expenses = append(d.Expenses, store.Expense{
+			ID: "y" + dt, Date: dt, Category: "Insurance", AmountCents: 120_000,
+			Recurring: true, RecurEvery: store.RecurYearly, Deductible: true,
+		})
+	}
+
+	l := NewLedger(d, Accrual, "2025-09-15")
+	f := l.ForecastMonths("2025-09-15", 3)
+	// 100/mo + 100/mo = 200/mo = 20000 cents.
+	if f.RecurringCostCents != 20_000 {
+		t.Errorf("recurring cost = %d, want 20000 (yearly bill counted at 1/12)", f.RecurringCostCents)
+	}
+}

@@ -5,7 +5,14 @@
 import { useMemo, useState } from 'preact/hooks';
 import { Pencil, Plus, Receipt, Search, Trash2 } from 'lucide-preact';
 
-import { createExpense, deleteExpense, updateExpense, type ExpenseInput } from '../api';
+import {
+  createExpense,
+  deleteExpense,
+  getFXRate,
+  updateExpense,
+  type ExpenseInput,
+} from '../api';
+import { OTHER_CURRENCIES } from '../currencies';
 import {
   Badge,
   Button,
@@ -183,7 +190,15 @@ export function ExpensesPage({
                           <Badge tone="neutral">not deductible</Badge>
                         )}
                         {e.billable && <Badge tone="seal">billable</Badge>}
-                        {e.recurring && <Badge tone="neutral">recurring</Badge>}
+                        {e.recurring && (
+                          <Badge tone="neutral">
+                            {e.recurEvery === 'quarter'
+                              ? 'quarterly'
+                              : e.recurEvery === 'year'
+                                ? 'yearly'
+                                : 'monthly'}
+                          </Badge>
+                        )}
                       </div>
                       <div class="text-[0.68rem] text-ink-muted truncate">
                         {e.category}
@@ -294,12 +309,23 @@ function ExpenseEditor({
     clientId: expense?.clientId ?? '',
     billable: expense?.billable ?? false,
     recurring: expense?.recurring ?? false,
+    recurEvery: expense?.recurEvery ?? 'month',
+    originalCurrency: expense?.originalCurrency ?? '',
+    originalCents: expense?.originalCents ?? 0,
+    fxRate: expense?.fxRate ?? 0,
     deductible: expense?.deductible ?? true,
     method: expense?.method ?? '',
     reference: expense?.reference ?? '',
     projectId: expense?.projectId ?? '',
   });
-  const [amountText, setAmountText] = useState(centsToInput(expense?.amountCents ?? 0));
+  const home = state.settings.currencyCode || 'USD';
+  const [fxCurrency, setFxCurrency] = useState(expense?.originalCurrency || home);
+  const [rate, setRate] = useState<{ rate: number; date: string } | null>(
+    expense?.fxRate ? { rate: expense.fxRate, date: '' } : null,
+  );
+  const [amountText, setAmountText] = useState(
+    centsToInput(expense?.originalCents || expense?.amountCents || 0),
+  );
   const [taxText, setTaxText] = useState(centsToInput(expense?.taxCents ?? 0));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -319,9 +345,28 @@ function ExpenseEditor({
       setError('Add a vendor or a description.');
       return;
     }
+
+    // A foreign amount is converted ONCE, here, and the home-currency result is
+    // what gets stored. Every total and report then works in one currency with
+    // integer arithmetic; the original amount is kept only for display.
+    const foreign = state.settings.fxEnabled && fxCurrency !== home;
+    if (foreign && !rate) {
+      setError('Fetch a rate for this currency first.');
+      return;
+    }
+    const homeAmount = foreign ? Math.round(amount * (rate?.rate ?? 1)) : amount;
+    const homeTax = foreign ? Math.round(parseMoney(taxText) * (rate?.rate ?? 1)) : parseMoney(taxText);
+
     setBusy(true);
     try {
-      const payload = { ...form, amountCents: amount, taxCents: parseMoney(taxText) };
+      const payload = {
+        ...form,
+        amountCents: homeAmount,
+        taxCents: homeTax,
+        originalCurrency: foreign ? fxCurrency : '',
+        originalCents: foreign ? amount : 0,
+        fxRate: foreign ? (rate?.rate ?? 0) : 0,
+      };
       if (expense) await updateExpense(expense.id, payload);
       else await createExpense(payload);
       toast('success', expense ? 'Expense updated' : 'Expense recorded');
@@ -358,7 +403,7 @@ function ExpenseEditor({
               onInput={e => set('date', (e.currentTarget as HTMLInputElement).value)}
             />
           </Field>
-          <Field label={`Amount (${cur})`} required>
+          <Field label={`Amount (${fxCurrency || cur})`} required>
             <Input
               value={amountText}
               placeholder="42.00"
@@ -366,6 +411,32 @@ function ExpenseEditor({
               onInput={e => setAmountText((e.currentTarget as HTMLInputElement).value)}
             />
           </Field>
+          {state.settings.fxEnabled && (
+            <Field label="Currency" hint="Converted once, at today's rate.">
+              <Select
+                value={fxCurrency}
+                onChange={async v => {
+                  setFxCurrency(v);
+                  if (v === home) {
+                    setRate(null);
+                    return;
+                  }
+                  try {
+                    const r = await getFXRate(v, home);
+                    setRate(r);
+                  } catch (e) {
+                    setRate(null);
+                    setError(e instanceof Error ? e.message : 'could not fetch a rate');
+                  }
+                }}
+              >
+                <option value={home}>{home}</option>
+                {OTHER_CURRENCIES.filter(c => c !== home).map(c => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </Select>
+            </Field>
+          )}
           <Field label="Tax included" hint="Optional. Input tax you can reclaim.">
             <Input
               value={taxText}
@@ -462,6 +533,16 @@ function ExpenseEditor({
             </label>
           ))}
         </div>
+
+        {form.recurring && (
+          <Field label="Repeats every" hint="Used to work out the true monthly cost.">
+            <Select value={form.recurEvery} onChange={v => set('recurEvery', v)}>
+              <option value="month">Month</option>
+              <option value="quarter">Quarter</option>
+              <option value="year">Year</option>
+            </Select>
+          </Field>
+        )}
 
         {error && (
           <div class="text-xs text-cinnabar bg-cinnabar/8 border border-cinnabar/20 rounded-sm px-2.5 py-2">

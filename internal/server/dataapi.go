@@ -380,3 +380,32 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		"expenses": len(d.Expenses),
 	})
 }
+
+// handleFXRate looks up an exchange rate.
+//
+// This is the only handler that reaches the network, and it refuses unless the
+// owner has enabled conversion in settings. A rate is returned for display and
+// for converting an amount at entry; it is never applied to stored values.
+func (s *Server) handleFXRate(w http.ResponseWriter, r *http.Request) {
+	d := s.store.Snapshot()
+	if !d.Settings.FXEnabled {
+		writeErr(w, http.StatusForbidden,
+			"currency conversion is turned off; enable it in Settings first")
+		return
+	}
+	from := r.URL.Query().Get("from")
+	to := r.URL.Query().Get("to")
+	if to == "" {
+		to = d.Settings.CurrencyCode
+	}
+	if to == "" {
+		to = "USD"
+	}
+
+	rate, err := s.fx.Rate(r.Context(), from, to)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, rate)
+}

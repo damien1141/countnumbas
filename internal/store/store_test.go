@@ -214,3 +214,21 @@ func TestOldDocumentGetsDefaults(t *testing.T) {
 		}
 	})
 }
+
+func TestPerMonthNormalisesIntervals(t *testing.T) {
+	cases := []struct {
+		e    Expense
+		want int64
+	}{
+		{Expense{Recurring: true, RecurEvery: RecurMonthly, AmountCents: 5000}, 5000},
+		{Expense{Recurring: true, RecurEvery: "", AmountCents: 5000}, 5000}, // legacy
+		{Expense{Recurring: true, RecurEvery: RecurQuarterly, AmountCents: 9000}, 3000},
+		{Expense{Recurring: true, RecurEvery: RecurYearly, AmountCents: 12000}, 1000},
+		{Expense{Recurring: false, RecurEvery: RecurMonthly, AmountCents: 5000}, 0},
+	}
+	for _, c := range cases {
+		if got := c.e.PerMonthCents(); got != c.want {
+			t.Errorf("%+v: PerMonthCents = %d, want %d", c.e, got, c.want)
+		}
+	}
+}

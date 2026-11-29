@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"io"
 
 	cryptox "countnumbas/internal/crypto"
 	"encoding/json"
@@ -820,5 +821,57 @@ func TestImportRejectsDanglingReference(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("dangling project ref = %d, want 400", resp.StatusCode)
+	}
+}
+
+func TestNilSlicesSerialiseAsArrays(t *testing.T) {
+	// Go encodes a nil slice as null. The UI calls .length and .map on these
+	// fields, so a single empty collection blanked every page in the app.
+	h := newHarness(t, true)
+	cookie := h.login("test-password-123")
+
+	// One expense and nothing else: no projects, retainers or invoices.
+	h.do("POST", "/api/expenses", map[string]any{
+		"date": "2026-11-01", "amountCents": 5000, "vendor": "Adobe",
+		"category": "Software & Subscriptions",
+	}, cookie).Body.Close()
+
+	resp := h.do("GET", "/api/dashboard", nil, cookie)
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+
+	for _, field := range []string{"activeRetainers", "staleRetainers", "marginDrain", "topClients"} {
+		if bytes.Contains(raw, []byte(`"`+field+`":null`)) {
+			t.Errorf("%s serialised as null; the UI expects an array", field)
+		}
+		if !bytes.Contains(raw, []byte(`"`+field+`":[`)) {
+			t.Errorf("%s is missing or not an array", field)
+		}
+	}
+	// A genuinely absent object must still be null.
+	if !bytes.Contains(raw, []byte(`"concentration":null`)) {
+		t.Error("concentration should stay null when there is no concentration")
+	}
+}
+
+func TestFXRefusedWhenDisabled(t *testing.T) {
+	// The default must be off: with conversion disabled the app makes no
+	// outbound calls at all, and the endpoint is the only path to the network.
+	h := newHarness(t, true)
+	cookie := h.login("test-password-123")
+
+	resp := h.do("GET", "/api/fx/rate?from=GBP&to=EUR", nil, cookie)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("fx with feature off = %d, want 403", resp.StatusCode)
+	}
+}
+
+func TestFXEnabledDefaultsOff(t *testing.T) {
+	h := newHarness(t, true)
+	var enabled bool
+	h.st.Read(func(d *store.Data) { enabled = d.Settings.FXEnabled })
+	if enabled {
+		t.Error("FX must default to off so a fresh install never calls out")
 	}
 }

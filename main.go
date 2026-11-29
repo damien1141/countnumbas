@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"countnumbas/internal/auth"
+	"countnumbas/internal/fx"
 	"countnumbas/internal/server"
 	"countnumbas/internal/store"
 )
@@ -96,6 +97,9 @@ func main() {
 		Assets:      assets,
 		RequireAuth: !*noAuth,
 		Logger:      lg,
+		// The only outbound-capable dependency. It stays idle until the owner
+		// turns conversion on in Settings.
+		FX: fx.New(),
 	})
 
 	httpSrv := &http.Server{

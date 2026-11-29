@@ -29,8 +29,9 @@ half-billing, monthly retainers and a cost-per-job are first-class ideas rather
 than a workaround you build out of "classes" and "tracking categories".
 
 It runs where your books live. One Go binary, one JSON ledger, no account to
-create, no subscription, no network calls. The whole onboarding is choosing a
-password.
+create, no subscription. The app makes no outbound calls unless you switch on
+currency conversion, and then it calls exactly one free exchange-rate service and
+nothing else. The whole onboarding is choosing a password.
 
 ## What it does
 
@@ -217,6 +218,11 @@ A single-user tool for one machine, and the model is sized for that honestly:
 - **Login throttling**: five failed attempts lock that address out for five
   minutes.
 - **Loopback binding by default**: the ledger is not reachable from the network.
+- **No outbound calls by default.** Multi-currency conversion is off until you
+  enable it in Settings. The only code that can reach the internet is
+  `internal/fx`, and it exists solely to fetch a rate from
+  [Frankfurter](https://frankfurter.dev) (ECB reference data, no key, no account).
+  Nothing else in the app contacts anything, and no telemetry is sent ever.
 - **Encrypted at rest.** `ledger.json` and `history.jsonl` are sealed with
   **AES-256-GCM**, keyed by **Argon2id** (64 MiB, t=3, p=4) over your password.
   The key exists only in memory, so a restart returns the app locked and a
@@ -289,4 +295,4 @@ Run with `-race` for the store and server packages.
 
 ---
 
-<div align="center"><sub>Local only. No telemetry, no network calls, no account. Licensed with AGPLv3, contact damien@nexuswebdev.net to inquire about a commercial license.</sub></div>
+<div align="center"><sub>Local only. No account, no telemetry. Makes no outbound calls unless you enable currency conversion. Licensed with AGPLv3, contact damien@nexuswebdev.net to inquire about a commercial license.</sub></div>

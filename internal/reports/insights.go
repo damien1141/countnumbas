@@ -263,7 +263,7 @@ func (l *Ledger) recentRecurringCost(from time.Time, n, lookback int) (int64, in
 			continue
 		}
 		if k := MonthKey(e.Date); k != "" {
-			byMonth[k] += e.AmountCents
+			byMonth[k] += e.PerMonthCents()
 		}
 	}
 	var sums []int64
@@ -296,7 +296,7 @@ func (l *Ledger) avgRecurringCost(startKey string, n int) (int64, int) {
 			continue
 		}
 		if k := MonthKey(e.Date); k != "" {
-			byMonth[k] += e.AmountCents
+			byMonth[k] += e.PerMonthCents()
 		}
 	}
 	var sum int64

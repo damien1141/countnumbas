@@ -198,6 +198,10 @@ export interface ExpenseInput {
   clientId: string;
   billable: boolean;
   recurring: boolean;
+  recurEvery: string;
+  originalCurrency: string;
+  originalCents: number;
+  fxRate: number;
   deductible: boolean;
   method: string;
   reference: string;
@@ -244,6 +248,14 @@ export function reportURL(id: string, q: ReportQuery): string {
 export const seedDemo = () => request<{ ok: boolean }>('POST', '/api/demo');
 export const wipeData = (confirm: string) => request<{ ok: boolean }>('POST', '/api/wipe', { confirm });
 export const exportURL = () => '/api/export';
+
+// getFXRate looks up an exchange rate. The server refuses unless conversion is
+// enabled in settings, which is the only path to the network in this app.
+export const getFXRate = (from: string, to: string) =>
+  request<{ base: string; quote: string; rate: number; date: string }>(
+    'GET',
+    `/api/fx/rate?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+  );
 
 // importLedger replaces the whole ledger. The confirm string is required by the
 // server so an accidental call cannot destroy the books.

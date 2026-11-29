@@ -17,6 +17,9 @@ export interface Settings {
   invoicePrefix: string;
   paymentTermsDays: number;
   hourlyRateCents: number;
+  // Turns on currency conversion for entry forms. Off by default: with it off
+  // the app makes no outbound network calls at all.
+  fxEnabled: boolean;
   categories: string[];
   theme: 'light' | 'dark';
   // Look of exported PDFs. 'classic' is the plain default; 'kami' is the
@@ -149,6 +152,13 @@ export interface Expense {
   clientId: string;
   billable: boolean;
   recurring: boolean;
+  // How often a recurring charge lands: "month", "quarter" or "year".
+  recurEvery?: string;
+  // Set when the expense was entered in another currency. amountCents is always
+  // the home-currency value; these record what the bill actually said.
+  originalCurrency?: string;
+  originalCents?: number;
+  fxRate?: number;
   deductible: boolean;
   method: string;
   reference: string;

@@ -44,22 +44,10 @@ import {
   TextArea,
   toast,
 } from '../components/ui';
+import { CURRENCIES, symbolFor } from '../currencies';
 import { centsToInput, day, parseMoney } from '../format';
 import type { AppState, Change, Settings } from '../types';
 
-const CURRENCIES = [
-  { code: 'USD', symbol: '$', label: 'US dollar' },
-  { code: 'EUR', symbol: '€', label: 'Euro' },
-  { code: 'GBP', symbol: '£', label: 'Pound sterling' },
-  { code: 'CAD', symbol: 'CA$', label: 'Canadian dollar' },
-  { code: 'AUD', symbol: 'A$', label: 'Australian dollar' },
-  { code: 'INR', symbol: '₹', label: 'Indian rupee' },
-  { code: 'JPY', symbol: '¥', label: 'Japanese yen' },
-  { code: 'BRL', symbol: 'R$', label: 'Brazilian real' },
-  { code: 'ZAR', symbol: 'R', label: 'South African rand' },
-  { code: 'SEK', symbol: 'kr', label: 'Swedish krona' },
-  { code: 'CHF', symbol: 'CHF ', label: 'Swiss franc' },
-];
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -272,6 +260,20 @@ export function SettingsPage({
                     set('incomeTaxRatePct', Number((e.currentTarget as HTMLInputElement).value) || 0)
                   }
                 />
+              </Field>
+              <Field
+                label="Currency conversion"
+                hint="Off by default. When on, the app calls Frankfurter to price foreign amounts."
+              >
+                <label class="flex items-center gap-2 text-sm text-ink-light cursor-pointer pt-1.5">
+                  <input
+                    type="checkbox"
+                    checked={settings.fxEnabled}
+                    onChange={e => set('fxEnabled', (e.currentTarget as HTMLInputElement).checked)}
+                    class="accent-seal"
+                  />
+                  Enable multi-currency entry
+                </label>
               </Field>
               <Field label="Invoice prefix">
                 <Input

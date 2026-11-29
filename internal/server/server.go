@@ -7,6 +7,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"countnumbas/internal/auth"
+	"countnumbas/internal/fx"
 	"countnumbas/internal/store"
 )
 
@@ -30,11 +32,15 @@ type Config struct {
 	// RequireAuth disables the password gate when false (dev only).
 	RequireAuth bool
 	Logger      *log.Logger
+	// FX performs currency conversion. Nil disables the feature regardless of
+	// the setting, so a test or a stripped build cannot reach the network.
+	FX *fx.Client
 }
 
 // Server holds dependencies shared by all handlers.
 type Server struct {
 	store       *store.Store
+	fx          *fx.Client
 	auth        *auth.Manager
 	assets      fs.FS
 	requireAuth bool
@@ -56,6 +62,7 @@ func New(cfg Config) *Server {
 		assets:      cfg.Assets,
 		requireAuth: cfg.RequireAuth,
 		log:         lg,
+		fx:          cfg.FX,
 	}
 }
 
@@ -129,6 +136,7 @@ func (s *Server) Handler() http.Handler {
 	// --- data ---
 	mux.HandleFunc("GET /api/export", s.guard(s.handleExport))
 	mux.HandleFunc("POST /api/import", s.guard(s.handleImport))
+	mux.HandleFunc("GET /api/fx/rate", s.guard(s.handleFXRate))
 	mux.HandleFunc("POST /api/demo", s.guard(s.handleSeedDemo))
 	mux.HandleFunc("POST /api/wipe", s.guard(s.handleWipe))
 
@@ -245,13 +253,43 @@ func clientIP(r *http.Request) string {
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		// The client is gone or the payload is unserialisable; the status is
-		// already sent, so all that is left is to stop cleanly.
+
+	// Marshal first so nil slices can be normalised before anything is sent.
+	// Go encodes a nil slice as `null`, but the UI treats these fields as
+	// arrays and calls `.length`/`.map` on them: one empty collection was
+	// enough to blank every page in the app.
+	body, err := json.Marshal(v)
+	if err != nil {
 		return
 	}
+	body = nullSlicesToEmpty(body)
+
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(json.RawMessage(body))
+}
+
+// nullSlicesToEmpty rewrites `null` where the client expects an array.
+//
+// Only the value positions that can hold a collection are rewritten — a bare
+// `null` object field (insights.concentration, for example) is meaningful and
+// must stay null so the UI can test for absence.
+func nullSlicesToEmpty(body []byte) []byte {
+	// Field names whose null means "empty collection" rather than "absent".
+	names := []string{
+		"clients", "projects", "retainers", "invoices", "expenses", "time",
+		"series", "recentInvoices", "topClients", "activeRetainers",
+		"staleRetainers", "marginDrain", "months", "categories",
+		"changes", "created", "invoiceNumbers", "buckets", "rows",
+		"daily", "entries", "items", "lines", "warnings", "missing",
+	}
+	out := body
+	for _, n := range names {
+		key := []byte(`"` + n + `":null`)
+		rep := []byte(`"` + n + `":[]`)
+		out = bytes.ReplaceAll(out, key, rep)
+	}
+	return out
 }
 
 func writeErr(w http.ResponseWriter, status int, msg string) {

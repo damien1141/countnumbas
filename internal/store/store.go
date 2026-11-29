@@ -59,6 +59,9 @@ type Settings struct {
 	// default) or "kami" (editorial). Kept separate from Theme so a dark GUI
 	// can still export the plain paper statements an accountant expects.
 	PDFStyle string `json:"pdfStyle"`
+	// FXEnabled turns on currency conversion for entry forms. Off by default:
+	// with it off the app makes no outbound network calls at all.
+	FXEnabled bool `json:"fxEnabled"`
 	// HourlyRateCents is the rate the studio wants to earn. It is a target, not
 	// a billing rule: it is used to compare what a job actually paid per hour
 	// against what the work is worth.
@@ -224,9 +227,19 @@ type Expense struct {
 	ClientID    string `json:"clientId"`
 	Billable    bool   `json:"billable"`
 	Recurring   bool   `json:"recurring"`
-	Deductible  bool   `json:"deductible"`
-	Method      string `json:"method"`
-	Reference   string `json:"reference"`
+	// OriginalCurrency and OriginalCents preserve what the invoice actually said
+	// when an expense was entered in another currency. AmountCents is always the
+	// home-currency value, so every total stays in one currency.
+	OriginalCurrency string  `json:"originalCurrency,omitempty"`
+	OriginalCents    int64   `json:"originalCents,omitempty"`
+	FXRate           float64 `json:"fxRate,omitempty"`
+	// RecurEvery is how often the recurring charge lands: month, quarter, year.
+	// Empty on a non-recurring expense, and treated as monthly on old records
+	// that only carry the boolean.
+	RecurEvery string `json:"recurEvery,omitempty"`
+	Deductible bool   `json:"deductible"`
+	Method     string `json:"method"`
+	Reference  string `json:"reference"`
 	// ProjectID attributes this cost to a specific job, which is what makes
 	// per-project profitability possible. Empty means overhead: the cost is
 	// real but belongs to the business, not to any one piece of work.
@@ -678,4 +691,31 @@ func (c *Client) Normalize() {
 	c.Name = strings.TrimSpace(c.Name)
 	c.Company = strings.TrimSpace(c.Company)
 	c.Email = strings.TrimSpace(c.Email)
+}
+
+// Recurrence intervals a recurring expense can use.
+const (
+	RecurMonthly   = "month"
+	RecurQuarterly = "quarter"
+	RecurYearly    = "year"
+)
+
+// PerMonthCents converts this expense's amount into a monthly cost, so
+// different intervals can be compared and summed in the forecast.
+//
+// A quarterly bill of 300 is 100/month; a yearly bill of 1200 is also
+// 100/month. Non-recurring expenses contribute nothing.
+func (e Expense) PerMonthCents() int64 {
+	if !e.Recurring {
+		return 0
+	}
+	switch e.RecurEvery {
+	case RecurQuarterly:
+		return e.AmountCents / 3
+	case RecurYearly:
+		return e.AmountCents / 12
+	default:
+		// Month, or a legacy record with only the boolean set.
+		return e.AmountCents
+	}
 }
