@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Countnumbas</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <!--
+    No external font requests. This is a local-only tool holding financial data,
+    so it makes no outbound calls at all: the serif display face and the mono
+    face resolve from what the system already has (EB Garamond / Source Serif /
+    Noto Serif, JetBrains Mono / Iosevka / any monospace) and degrade through the
+    stacks declared in styles.css.
+  -->
+  <script>
+    // Theme boot: resolve light/dark BEFORE first paint so a dark-mode reload
+    // never flashes the paper theme. Same precedence and storage key shape as
+    // the a1 harness GUI: the server-stamped choice wins, then this browser's
+    // cached choice, then the OS preference.
+    (function () {
+      var el = document.documentElement;
+      var server = el.getAttribute('data-theme');
+      if (server === 'light' || server === 'dark') {
+        try { localStorage.setItem('cn-theme', server); } catch (e) {}
+        return;
+      }
+      try {
+        var t = localStorage.getItem('cn-theme');
+        if (t !== 'light' && t !== 'dark') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        el.setAttribute('data-theme', t);
+      } catch (e) {
+        el.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

@@ -1,0 +1,146 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Palette lives here as "R G B" channel triples; Tailwind consumes them via
+   rgb(var(--x) / <alpha-value>) (tailwind.config.cjs). Dark mode is a variable
+   swap under [data-theme="dark"] — no component-level branching.
+
+   Identical values to the a1 harness GUI so the two apps read as one family:
+   light = warm paper wash, dark = the same hues re-tuned for warm charcoal. */
+:root {
+  color-scheme: light;
+  --paper: 245 239 228;
+  --paper-card: 251 247 238;
+  --paper-sunk: 239 232 219;
+  --ink: 42 38 34;
+  --ink-light: 74 67 60;
+  --ink-muted: 107 97 88;
+  --seal: 83 125 150;
+  --seal-hover: 63 97 121;
+  --seal-light: 233 229 222;
+  --cinnabar: 139 44 31;
+  --moss: 74 107 74;
+  --hairline: 216 207 190;
+  --on-seal: 255 255 255;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: 27 24 20;
+  --paper-card: 38 34 27;
+  --paper-sunk: 22 19 16;
+  --ink: 233 227 215;
+  --ink-light: 199 190 175;
+  --ink-muted: 148 138 123;
+  --seal: 127 169 196;
+  --seal-hover: 157 189 211;
+  --seal-light: 39 46 49;
+  --cinnabar: 208 116 100;
+  --moss: 134 172 134;
+  --hairline: 59 53 44;
+  --on-seal: 27 24 20;
+}
+
+:root {
+  --font-ui: 'HarmonyOS Sans', 'Noto Sans SC', 'Noto Sans', 'Segoe UI', sans-serif;
+  --font-serif: 'EB Garamond', 'Noto Serif SC', 'Songti SC', serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(128, 128, 128, 0.2) transparent;
+}
+
+*::-webkit-scrollbar { width: 5px; height: 5px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.2); border-radius: 3px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(128, 128, 128, 0.4); }
+
+html, body, #app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  /* Warm paper wash: two soft radial glows over the base tone. Deliberately
+     subtle (≤3% delta) so it reads as texture, not as a gradient. */
+  background-color: rgb(var(--paper));
+  background-image:
+    radial-gradient(1200px 500px at 15% -10%, rgb(var(--seal) / 0.035), transparent 60%),
+    radial-gradient(1000px 600px at 110% 110%, rgb(var(--cinnabar) / 0.02), transparent 55%);
+  background-attachment: fixed;
+  color: rgb(var(--ink));
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Themed text selection (muted seal wash). */
+::selection {
+  background: rgb(var(--seal) / 0.22);
+}
+
+/* Keyboard focus ring — :focus-visible only, so mouse clicks stay clean while
+   tab navigation gets a clear affordance. Text fields draw their own
+   focus:border-seal treatment instead of a second outline. */
+:focus-visible:not(textarea):not(input):not(select) {
+  outline: 2px solid rgb(var(--seal) / 0.55);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+textarea:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: none;
+}
+
+kbd {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1;
+  padding: 0.18em 0.4em;
+  border: 1px solid rgb(var(--hairline));
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: rgb(var(--paper-card));
+  color: rgb(var(--ink-light));
+}
+
+/* Numeric columns: tabular figures so amounts line up in a stack. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* A hairline divider that reads as a rule, not a border. */
+.rule {
+  height: 1px;
+  background: rgb(var(--hairline));
+}
+
+/* Skeleton shimmer for first load. */
+@keyframes shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.skeleton {
+  background-image: linear-gradient(
+    90deg,
+    rgb(var(--paper-sunk)) 0%,
+    rgb(var(--paper-card)) 50%,
+    rgb(var(--paper-sunk)) 100%
+  );
+  background-size: 800px 100%;
+  animation: shimmer 1.4s linear infinite;
+  border-radius: 4px;
+}
+
+/* Print: the browser's own print of a page should not fight the app chrome. */
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; color: black; }
+}

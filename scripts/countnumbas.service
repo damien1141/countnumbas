@@ -1,0 +1,54 @@
+# Countnumbas — systemd unit.
+#
+# Install with:  ./scripts/install.sh   (this unit is written by that script with
+# the right user, paths and binary location substituted in).
+#
+# The service runs the single binary against the invoking user's data directory
+# and binds loopback only: the ledger is reachable at http://127.0.0.1:9002 and
+# nowhere else.
+
+[Unit]
+Description=Countnumbas — local accounting for the agency
+Documentation=file://%h/.local/share/countnumbas/README.md
+After=network.target
+# The app has no inbound dependencies; it only needs the filesystem writable.
+# Never give up restarting: a books tool that stays down is worse than one that
+# retries loudly.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# %h resolves to the user's home, so the ledger lands in the same place the
+# binary would pick on its own when run by hand.
+ExecStart=/usr/local/bin/countnumbas -addr 127.0.0.1:9002
+Environment=COUNTNUMBAS_DATA=%h/.countnumbas
+WorkingDirectory=%h
+
+# Restart hard if it ever dies — a books tool that silently stops is worse than
+# one that restarts loudly.
+Restart=on-failure
+RestartSec=2
+
+# Logs go to the journal: journalctl --user -u countnumbas -f
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=countnumbas
+
+# --- hardening -------------------------------------------------------------
+# A local tool still gets a small blast radius. These are the cheap, safe ones:
+# no privilege escalation, a private /tmp, and a read-only system except for the
+# ledger directory.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.countnumbas
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=false
+
+[Install]
+WantedBy=default.target
